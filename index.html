@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dependency Solver Comparison</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: #f5f5f5;
+            padding: 10px;
+            line-height: 1.6;
+            min-height: 100vh;
+            box-sizing: border-box;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            width: 100%;
+        }
+        
+        .header {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        
+        h1 {
+            color: #333;
+            margin-bottom: 8px;
+            font-size: clamp(20px, 3vw, 28px);
+        }
+        
+        .subtitle {
+            color: #666;
+            font-size: clamp(12px, 1.5vw, 14px);
+            margin-bottom: 12px;
+        }
+        
+        .description {
+            background: #f0f8ff;
+            padding: 12px;
+            border-radius: 6px;
+            margin-bottom: 15px;
+            font-size: clamp(11px, 1.5vw, 14px);
+            line-height: 1.5;
+        }
+        
+        .description h3 {
+            color: #2563eb;
+            margin-bottom: 6px;
+            font-size: clamp(12px, 1.8vw, 15px);
+        }
+        
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 15px;
+            margin: 15px 0;
+        }
+        
+        .control-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        
+        label {
+            font-size: clamp(11px, 1.5vw, 14px);
+            color: #555;
+            font-weight: 500;
+        }
+        
+        input[type="range"] {
+            width: 100%;
+        }
+        
+        .buttons {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+            flex-wrap: wrap;
+        }
+        
+        button {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            font-size: clamp(12px, 1.5vw, 14px);
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        .btn-run {
+            background: #4CAF50;
+            color: white;
+        }
+        
+        .btn-run:hover:not(:disabled) {
+            background: #45a049;
+        }
+        
+        .btn-reset {
+            background: #ddd;
+            color: #333;
+        }
+        
+        .btn-reset:hover:not(:disabled) {
+            background: #ccc;
+        }
+        
+        .algorithms {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 15px;
+            max-width: 800px;
+            margin: 0 auto;
+        }
+        
+        .algorithm {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            min-width: 0;
+        }
+        
+        .algorithm h2 {
+            font-size: clamp(14px, 2vw, 16px);
+            margin-bottom: 8px;
+            color: #333;
+        }
+        
+        .algorithm .strategy {
+            font-size: clamp(10px, 1.3vw, 12px);
+            color: #666;
+            margin-bottom: 12px;
+            font-style: italic;
+            min-height: 1.2em;
+        }
+        
+        .deps-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(16px, 1fr));
+            grid-auto-rows: 16px;
+            gap: 3px;
+            margin-bottom: 15px;
+            width: 100%;
+            max-height: min(500px, 50vh);
+            overflow: hidden;
+            align-content: start;
+        }
+        
+        @media (max-width: 900px) {
+            .algorithms {
+                grid-template-columns: 1fr;
+            }
+            
+            .deps-grid {
+                max-height: min(400px, 45vh);
+                grid-auto-rows: 14px;
+            }
+        }
+        
+        .dep {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 2px;
+            font-size: 0;
+            font-weight: 600;
+            transition: all 0.3s;
+            overflow: hidden;
+        }
+        
+        .dep.required {
+            background: #e74c3c;
+            color: white;
+        }
+        
+        .dep.unnecessary {
+            background: #bbb;
+            color: white;
+        }
+        
+        .dep.removed {
+            opacity: 0.2;
+        }
+        
+        .dep.included {
+            opacity: 1;
+        }
+        
+        .dep.excluded {
+            opacity: 0.2;
+        }
+        
+        .dep.testing {
+            box-shadow: 0 0 0 3px #ffd700;
+            transform: scale(1.1);
+        }
+        
+        .stats {
+            display: flex;
+            justify-content: space-between;
+            padding: 10px;
+            background: #f9f9f9;
+            border-radius: 6px;
+            font-size: clamp(11px, 1.5vw, 14px);
+            gap: 10px;
+        }
+        
+        .stat-label {
+            color: #666;
+            font-size: clamp(10px, 1.3vw, 12px);
+        }
+        
+        .stat-value {
+            font-weight: 700;
+            color: #333;
+        }
+        
+        .results {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-top: 15px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            text-align: center;
+        }
+        
+        .results h2 {
+            margin-bottom: 15px;
+            color: #333;
+            font-size: clamp(16px, 2.5vw, 20px);
+        }
+        
+        .results-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+        
+        .result-card {
+            padding: 15px;
+            border-radius: 6px;
+            background: #f9f9f9;
+        }
+        
+        .result-card.winner {
+            background: #d4edda;
+            border: 2px solid #28a745;
+        }
+        
+        .result-value {
+            font-size: clamp(24px, 4vw, 32px);
+            font-weight: 700;
+            color: #333;
+            margin-bottom: 5px;
+        }
+        
+        .result-label {
+            font-size: clamp(11px, 1.5vw, 14px);
+            color: #666;
+        }
+        
+        .legend {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            margin: 15px 0;
+            font-size: clamp(11px, 1.5vw, 14px);
+            flex-wrap: wrap;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        
+        .legend-box {
+            width: 18px;
+            height: 18px;
+            border-radius: 3px;
+            flex-shrink: 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Dependency Solver Comparison</h1>
+            <p class="subtitle">Compare two strategies for finding minimal dependency sets</p>
+            
+            <div class="description">
+                <h3>Algorithm Strategies:</h3>
+                <strong>Greedy Elimination:</strong> Starts with all M dependencies and tests removing each one individually. If the build succeeds without a dependency, it's unnecessary and removed permanently. If the build fails, the dependency is required and kept. Always takes exactly M tests regardless of how many are actually required. Simple and predictable, but doesn't exploit any structure in the problem.<br><br>
+                <strong>Binary Search:</strong> Starts with nothing and finds required dependencies by elimination. For each unknown required dependency, it tests whether it's in the left or right half of the remaining search space by attempting to build <em>without</em> that half. If the build fails, a required dependency must be in that half - narrow the search there. If it succeeds, the required dependency is in the other half. Repeats until pinpointing each required dependency's exact position. Takes O(N log M) tests - highly efficient when N << M (few required dependencies).
+            </div>
+            
+            <div class="controls">
+                <div class="control-group">
+                    <label>Total Dependencies (M): <span id="m-value">32</span></label>
+                    <input type="range" id="m-slider" min="16" max="256" step="16" value="32">
+                </div>
+                <div class="control-group">
+                    <label>Required (N): <span id="n-value">4</span></label>
+                    <input type="range" id="n-slider" min="1" max="32" value="4">
+                </div>
+                <div class="control-group">
+                    <label>Speed (ms): <span id="speed-value">200</span></label>
+                    <input type="range" id="speed-slider" min="50" max="500" step="50" value="200">
+                </div>
+            </div>
+            
+            <div class="legend">
+                <div class="legend-item">
+                    <div class="legend-box" style="background: #e74c3c;"></div>
+                    <span>Required</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-box" style="background: #bbb;"></div>
+                    <span>Unnecessary</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-box" style="background: #bbb; opacity: 0.2;"></div>
+                    <span>Removed/Excluded</span>
+                </div>
+            </div>
+            
+            <div class="buttons">
+                <button class="btn-run" id="run-btn">Run Simulation</button>
+                <button class="btn-reset" id="reset-btn">Reset</button>
+            </div>
+        </div>
+        
+        <div class="algorithms">
+            <div class="algorithm">
+                <h2>Greedy Elimination</h2>
+                <div class="strategy" id="greedy-strategy">Testing each individually</div>
+                <div id="greedy-grid" class="deps-grid"></div>
+                <div class="stats">
+                    <div>
+                        <span class="stat-label">Tests:</span>
+                        <span class="stat-value" id="greedy-tests">0</span>
+                    </div>
+                    <div>
+                        <span class="stat-label">Found:</span>
+                        <span class="stat-value" id="greedy-remaining">-</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="algorithm">
+                <h2>Binary Search</h2>
+                <div class="strategy" id="binary-strategy">Narrowing down by halves</div>
+                <div id="binary-grid" class="deps-grid"></div>
+                <div class="stats">
+                    <div>
+                        <span class="stat-label">Tests:</span>
+                        <span class="stat-value" id="binary-tests">0</span>
+                    </div>
+                    <div>
+                        <span class="stat-label">Found:</span>
+                        <span class="stat-value" id="binary-remaining">-</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div id="results" class="results" style="display: none;">
+            <h2>Results</h2>
+            <div class="results-grid">
+                <div class="result-card" id="greedy-card">
+                    <div class="result-value" id="final-greedy">0</div>
+                    <div class="result-label">Greedy Tests</div>
+                </div>
+                <div class="result-card" id="binary-card">
+                    <div class="result-value" id="final-binary">0</div>
+                    <div class="result-label">Binary Search Tests</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        let M = 32;
+        let N = 4;
+        let speed = 200;
+        let requiredDeps = [];
+        let isRunning = false;
+        
+        const mSlider = document.getElementById('m-slider');
+        const nSlider = document.getElementById('n-slider');
+        const speedSlider = document.getElementById('speed-slider');
+        const runBtn = document.getElementById('run-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const resultsDiv = document.getElementById('results');
+        
+        mSlider.addEventListener('input', (e) => {
+            M = parseInt(e.target.value);
+            document.getElementById('m-value').textContent = M;
+            nSlider.max = M;
+            if (N > M) {
+                N = M;
+                nSlider.value = N;
+                document.getElementById('n-value').textContent = N;
+            }
+            if (!isRunning) initialize();
+        });
+        
+        nSlider.addEventListener('input', (e) => {
+            N = parseInt(e.target.value);
+            document.getElementById('n-value').textContent = N;
+            if (!isRunning) initialize();
+        });
+        
+        speedSlider.addEventListener('input', (e) => {
+            speed = parseInt(e.target.value);
+            document.getElementById('speed-value').textContent = speed;
+        });
+        
+        runBtn.addEventListener('click', runSimulation);
+        resetBtn.addEventListener('click', reset);
+        
+        function initialize() {
+            requiredDeps = [];
+            const required = new Set();
+            while (required.size < N) {
+                required.add(Math.floor(Math.random() * M));
+            }
+            requiredDeps = Array.from(required).sort((a, b) => a - b);
+            
+            renderGrid('greedy-grid', M, requiredDeps, new Set([...Array(M).keys()]));
+            renderGrid('binary-grid', M, requiredDeps, new Set());
+            
+            document.getElementById('greedy-tests').textContent = '0';
+            document.getElementById('binary-tests').textContent = '0';
+            document.getElementById('greedy-remaining').textContent = '0';
+            document.getElementById('binary-remaining').textContent = '0';
+            
+            document.getElementById('greedy-strategy').textContent = 'Testing each individually';
+            document.getElementById('binary-strategy').textContent = 'Narrowing down by halves';
+            
+            resultsDiv.style.display = 'none';
+        }
+        
+        function renderGrid(gridId, total, required, working, testing = []) {
+            const grid = document.getElementById(gridId);
+            grid.innerHTML = '';
+            
+            for (let i = 0; i < total; i++) {
+                const dep = document.createElement('div');
+                dep.className = 'dep';
+                
+                const isRequired = required.includes(i);
+                const inWorking = working.has(i);
+                const isTesting = testing.includes(i);
+                
+                if (isRequired) {
+                    dep.classList.add('required');
+                } else {
+                    dep.classList.add('unnecessary');
+                }
+                
+                // Show all deps in their positions, dim the excluded ones
+                if (!inWorking) {
+                    dep.classList.add('excluded');
+                } else {
+                    dep.classList.add('included');
+                }
+                
+                if (isTesting) {
+                    dep.classList.add('testing');
+                }
+                
+                dep.textContent = i;
+                grid.appendChild(dep);
+            }
+        }
+        
+        function builds(testSet, required) {
+            return required.every(dep => testSet.has(dep));
+        }
+        
+        function sleep(ms) {
+            return new Promise(resolve => setTimeout(resolve, ms));
+        }
+        
+        async function runGreedy(required) {
+            const working = new Set([...Array(M).keys()]);
+            let testCount = 0;
+            let foundCount = 0;
+            
+            for (let dep = 0; dep < M; dep++) {
+                const testSet = new Set(working);
+                testSet.delete(dep);
+                
+                renderGrid('greedy-grid', M, required, working, [dep]);
+                await sleep(speed);
+                
+                testCount++;
+                const result = builds(testSet, required);
+                
+                if (result) {
+                    working.delete(dep);
+                } else {
+                    foundCount++;
+                }
+                
+                renderGrid('greedy-grid', M, required, working);
+                document.getElementById('greedy-tests').textContent = testCount;
+                document.getElementById('greedy-remaining').textContent = foundCount;
+                
+                await sleep(speed / 3);
+            }
+            
+            return { working, testCount };
+        }
+        
+        async function runBinarySearch(required) {
+            const found = new Set();
+            let testCount = 0;
+            
+            // Keep searching until we've found all required dependencies
+            while (found.size < required.length) {
+                // Binary search to find the next required dependency
+                // Search through positions we haven't checked yet
+                let left = 0;
+                let right = M - 1;
+                
+                // Skip positions we've already identified as required
+                while (left <= right && found.has(left)) {
+                    left++;
+                }
+                
+                if (left > right) break;
+                
+                // Binary search for next required dep in range [left, right]
+                while (left < right) {
+                    const mid = Math.floor((left + right) / 2);
+                    
+                    // Test: can we build with what we've found + nothing from [left, mid]?
+                    // If NO, then there's a required dep in [left, mid]
+                    // If YES, then all remaining required deps are in [mid+1, right]
+                    const testSet = new Set(found);
+                    // Add everything EXCEPT the range [left, mid]
+                    for (let i = 0; i < left; i++) {
+                        if (!found.has(i)) testSet.add(i);
+                    }
+                    for (let i = mid + 1; i < M; i++) {
+                        if (!found.has(i)) testSet.add(i);
+                    }
+                    
+                    // Visual: highlight what we're testing (everything except [left,mid])
+                    const highlightRange = [];
+                    for (let i = left; i <= mid; i++) {
+                        if (!found.has(i)) highlightRange.push(i);
+                    }
+                    
+                    renderGrid('binary-grid', M, required, testSet, highlightRange);
+                    await sleep(speed);
+                    
+                    testCount++;
+                    const buildsWithout = builds(testSet, required);
+                    
+                    document.getElementById('binary-tests').textContent = testCount;
+                    
+                    if (buildsWithout) {
+                        // Can build without [left, mid], so no required deps there
+                        // Search in [mid+1, right]
+                        left = mid + 1;
+                    } else {
+                        // Can't build without [left, mid], so there's a required dep there
+                        // Search in [left, mid]
+                        right = mid;
+                    }
+                    
+                    renderGrid('binary-grid', M, required, found);
+                    await sleep(speed / 3);
+                }
+                
+                // Found a required dependency at position 'left'
+                if (!found.has(left) && required.includes(left)) {
+                    found.add(left);
+                    renderGrid('binary-grid', M, required, found);
+                    document.getElementById('binary-remaining').textContent = found.size;
+                    await sleep(speed / 2);
+                }
+            }
+            
+            return { working: found, testCount };
+        }
+        
+        async function runHybrid(required) {
+            let testCount = 0;
+            
+            // Phase 1: Quick estimation by testing a sample of dependencies
+            document.getElementById('hybrid-strategy').textContent = 'Phase 1: Estimating N...';
+            
+            // Sample strategy: test ~sqrt(M) random dependencies to estimate density
+            const sampleSize = Math.max(4, Math.ceil(Math.sqrt(M)));
+            const allDeps = [...Array(M).keys()];
+            const shuffled = allDeps.sort(() => Math.random() - 0.5);
+            const samplesToTest = shuffled.slice(0, sampleSize);
+            
+            let requiredInSample = 0;
+            const working = new Set([...Array(M).keys()]);
+            
+            for (const dep of samplesToTest) {
+                const testSet = new Set(working);
+                testSet.delete(dep);
+                
+                renderGrid('hybrid-grid', M, required, testSet, [dep]);
+                await sleep(speed);
+                
+                testCount++;
+                const result = builds(testSet, required);
+                
+                document.getElementById('hybrid-tests').textContent = testCount;
+                
+                if (!result) {
+                    // This dependency is required
+                    requiredInSample++;
+                } else {
+                    // Not required, remove it from working set
+                    working.delete(dep);
+                }
+                
+                await sleep(speed / 3);
+            }
+            
+            // Estimate N based on sample
+            const estimatedN = Math.round((requiredInSample / sampleSize) * M);
+            const density = estimatedN / M;
+            
+            // Phase 2: Choose strategy based on estimated density
+            if (density < 0.35) {
+                // Low density - use binary search
+                document.getElementById('hybrid-strategy').textContent = `Phase 2: Using Binary (N≈${estimatedN}, density=${(density*100).toFixed(0)}%)`;
+                
+                const found = new Set();
+                
+                while (found.size < required.length) {
+                    let left = 0;
+                    let right = M - 1;
+                    
+                    // Skip positions we've already identified as required
+                    while (left <= right && found.has(left)) {
+                        left++;
+                    }
+                    
+                    if (left > right) break;
+                    
+                    // Binary search for next required dep in range [left, right]
+                    while (left < right) {
+                        const mid = Math.floor((left + right) / 2);
+                        
+                        // Test: can we build with what we've found + nothing from [left, mid]?
+                        const testSet = new Set(found);
+                        // Add everything EXCEPT the range [left, mid]
+                        for (let i = 0; i < left; i++) {
+                            if (!found.has(i)) testSet.add(i);
+                        }
+                        for (let i = mid + 1; i < M; i++) {
+                            if (!found.has(i)) testSet.add(i);
+                        }
+                        
+                        const highlightRange = [];
+                        for (let i = left; i <= mid; i++) {
+                            if (!found.has(i)) highlightRange.push(i);
+                        }
+                        
+                        renderGrid('hybrid-grid', M, required, testSet, highlightRange);
+                        await sleep(speed);
+                        
+                        testCount++;
+                        const buildsWithout = builds(testSet, required);
+                        
+                        document.getElementById('hybrid-tests').textContent = testCount;
+                        
+                        if (buildsWithout) {
+                            left = mid + 1;
+                        } else {
+                            right = mid;
+                        }
+                        
+                        renderGrid('hybrid-grid', M, required, found);
+                        await sleep(speed / 3);
+                    }
+                    
+                    // Found a required dependency at position 'left'
+                    if (!found.has(left) && required.includes(left)) {
+                        found.add(left);
+                        renderGrid('hybrid-grid', M, required, found);
+                        document.getElementById('hybrid-remaining').textContent = found.size;
+                        await sleep(speed / 2);
+                    }
+                }
+                
+                return { working: found, testCount };
+            } else {
+                // High density - use greedy (continue from where we left off in sampling)
+                document.getElementById('hybrid-strategy').textContent = `Phase 2: Using Greedy (N≈${estimatedN}, density=${(density*100).toFixed(0)}%)`;
+                
+                // Continue testing remaining dependencies
+                for (let dep = 0; dep < M; dep++) {
+                    if (samplesToTest.includes(dep)) continue; // Already tested
+                    
+                    const testSet = new Set(working);
+                    testSet.delete(dep);
+                    
+                    renderGrid('hybrid-grid', M, required, working, [dep]);
+                    await sleep(speed);
+                    
+                    testCount++;
+                    const result = builds(testSet, required);
+                    
+                    if (result) {
+                        working.delete(dep);
+                    }
+                    
+                    renderGrid('hybrid-grid', M, required, working);
+                    document.getElementById('hybrid-tests').textContent = testCount;
+                    document.getElementById('hybrid-remaining').textContent = working.size;
+                    
+                    await sleep(speed / 3);
+                }
+                
+                return { working, testCount };
+            }
+        }
+        
+        async function runSimulation() {
+            isRunning = true;
+            runBtn.disabled = true;
+            resetBtn.disabled = true;
+            mSlider.disabled = true;
+            nSlider.disabled = true;
+            resultsDiv.style.display = 'none';
+            
+            const required = requiredDeps;
+            
+            const [greedyResult, binaryResult] = await Promise.all([
+                runGreedy(required),
+                runBinarySearch(required)
+            ]);
+            
+            document.getElementById('final-greedy').textContent = greedyResult.testCount;
+            document.getElementById('final-binary').textContent = binaryResult.testCount;
+            
+            // Highlight winner
+            const min = Math.min(greedyResult.testCount, binaryResult.testCount);
+            document.getElementById('greedy-card').classList.toggle('winner', greedyResult.testCount === min);
+            document.getElementById('binary-card').classList.toggle('winner', binaryResult.testCount === min);
+            
+            resultsDiv.style.display = 'block';
+            
+            isRunning = false;
+            runBtn.disabled = false;
+            resetBtn.disabled = false;
+            mSlider.disabled = false;
+            nSlider.disabled = false;
+        }
+        
+        function reset() {
+            initialize();
+        }
+        
+        initialize();
+    </script>
+</body>
+</html>
